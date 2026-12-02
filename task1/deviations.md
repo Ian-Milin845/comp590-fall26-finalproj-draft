@@ -49,7 +49,6 @@ rm cmake-4.4.5-linux-aarch64.sh
 
 ```bash
 git clone --recursive [https://github.com/LibreSprite/LibreSprite](https://github.com/LibreSprite/LibreSprite)
-cd LibreSprite
 ```
 
 ### Deviation: Install Dependencies Without `apt`'s `cmake`, Adding `libssl-dev` and `ccache`
@@ -63,7 +62,9 @@ sudo apt-get install -y g++ libfreetype6-dev libgif-dev libgtest-dev libjpeg-dev
 ### Official: Create Build Directory
 
 ```bash
-mkdir build && cd build
+cd LibreSprite
+mkdir build
+cd build
 ```
 
 ### Deviation: Configure with `ccache` Launchers and Module Scanning Disabled
