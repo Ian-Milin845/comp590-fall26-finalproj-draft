@@ -17,13 +17,13 @@ rm cmake-4.4.5-linux-aarch64.sh
 
 ---
 
-https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#get-the-source-code:
+[LibreSprite/INSTALL.md#get-the-source-code](https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#get-the-source-code):
 
 ```
 git clone --recursive https://github.com/LibreSprite/LibreSprite
 ```
 
-https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#linux-dependencies (add -y after `install`; remove `cmake` (see video for demo)):
+[LibreSprite/INSTALL.md#linux-dependencies](https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#linux-dependencies) (add -y after `install`; remove `cmake` (see video for demo)):
 
 ```
 sudo apt-get install cmake g++ libfreetype6-dev libgif-dev libgtest-dev libjpeg-dev libpixman-1-dev libpng-dev libsdl2-dev libsdl2-image-dev libtinyxml2-dev libnode-dev ninja-build zlib1g-dev libarchive-dev
@@ -37,7 +37,7 @@ sudo apt-get install -y ccache libssl-dev
 
 ---
 
-https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#compiling:
+[LibreSprite/INSTALL.md#compiling](https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#compiling):
 
 ```
 cd LibreSprite
@@ -53,7 +53,7 @@ cmake .. -G Ninja -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCH
 
 ---
 
-https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#linux-details:
+[LibreSprite/INSTALL.md#linux-details](https://github.com/LibreSprite/LibreSprite/blob/5f8c7ed908245d0663bb2715f1730d76273c032e/INSTALL.md#linux-details):
 
 ```
 ninja libresprite
