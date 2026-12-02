@@ -1,11 +1,11 @@
 After executing the playbook.yml (If you don't already have a local gitea user set up with it. The way it is set up you can't use the browser to register a new user)
-```
+```bash
 sudo -u git env GITEA_WORK_DIR=/var/lib/gitea /usr/local/bin/gitea --config /etc/gitea/app.ini admin user create --admin --username <your_username> --password <your_password> --email <your_email@example.com>
 ```
 
 ## Git/Gtea Setup
 This is how I got started, setting up a local repo in debian with an `upstream` repo, `backup` repo, and my gitea repo as my `origin` repo. But you can also get started by cloning from https://github.com/Ian-Milin845/LibreSprite-Backup-Shared.git
-```
+```bash
 git clone --recursive https://github.com/LibreSprite/LibreSprite
 
 # 1. I moved my local test fixes off master onto a feature branch
