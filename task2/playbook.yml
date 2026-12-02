@@ -1,0 +1,280 @@
+---
+- name: Setup Gitea CI/CD and LibreSprite build host
+  hosts: targets
+  become: true
+  vars:
+    arch: arm64
+
+    gitea_home: /var/lib/gitea
+    gitea_path: /usr/local/bin/gitea
+    gitea_version: 28.4.0
+    gitea_checksum: sha256:5f8aad6a9fdb115170afc6691cb7dcb5f492dea82c5224385622cff093f66dbb
+
+    runner_home: /var/lib/gitea-runner
+    runner_path: /usr/local/bin/gitea-runner
+    runner_version: 6.0.0
+    runner_checksum: sha256:bfc1d40cd706ee174196e1f435de1400fde1d31dd71bb87b03bb2327e4681b24
+
+    cmake_version: "4.4.5"
+    ccache_dir: /var/cache/libresprite-ccache
+
+  pre_tasks:
+    - name: Update apt cache if needed
+      apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+  tasks:
+    - name: Install Gitea dependencies
+      apt:
+        state: present
+        name:
+          - git
+          - sqlite3
+          - nodejs
+
+    - name: Purge Debian packaged cmake to avoid conflict with Kitware CMake
+      apt:
+        name: cmake
+        state: absent
+        purge: true
+
+    - name: Install LibreSprite build dependencies
+      apt:
+        state: present
+        name:
+          - ccache
+          - g++
+          - libarchive-dev
+          - libfreetype6-dev
+          - libgif-dev
+          - libgtest-dev
+          - libjpeg-dev
+          - libnode-dev
+          - libpixman-1-dev
+          - libpng-dev
+          - libsdl2-dev
+          - libsdl2-image-dev
+          - libssl-dev
+          - libtinyxml2-dev
+          - libxi-dev
+          - ninja-build
+          - pkg-config
+          - wget
+          - zlib1g-dev
+
+    - name: Check installed Kitware CMake version
+      command: /usr/local/bin/cmake --version
+      register: cmake_check
+      failed_when: false
+      changed_when: false
+
+    - name: Download Kitware CMake installer (aarch64)
+      get_url:
+        url: "https://github.com/Kitware/CMake/releases/download/v{{ cmake_version }}/cmake-{{ cmake_version }}-linux-aarch64.sh"
+        dest: "/tmp/cmake-{{ cmake_version }}-linux-aarch64.sh"
+        mode: "0755"
+      when: cmake_version not in (cmake_check.stdout | default(''))
+
+    - name: Install Kitware CMake to /usr/local
+      command: >
+        /tmp/cmake-{{ cmake_version }}-linux-aarch64.sh
+        --skip-license --prefix=/usr/local --exclude-subdir
+      when: cmake_version not in (cmake_check.stdout | default(''))
+
+    - name: Remove Kitware CMake installer script
+      file:
+        path: "/tmp/cmake-{{ cmake_version }}-linux-aarch64.sh"
+        state: absent
+
+    - name: Create shared ccache directory for host runner
+      file:
+        path: "{{ ccache_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Ensure git user exists
+      user:
+        name: git
+        system: true
+        comment: 'Git Version Control'
+        home: '/home/git'
+        state: present
+
+    - name: Check if Gitea app.ini already exists
+      stat:
+        path: /etc/gitea/app.ini
+      register: app_ini_stat
+
+    - name: Ensure required Gitea directory structure exists
+      file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: '{{ gitea_home }}', owner: 'git', group: 'git', mode: '0750' }
+        - { path: '{{ gitea_home }}/custom', owner: 'git', group: 'git', mode: '0750' }
+        - { path: '{{ gitea_home }}/data', owner: 'git', group: 'git', mode: '0750' }
+        - { path: '{{ gitea_home }}/log', owner: 'git', group: 'git', mode: '0750' }
+        - { path: '/etc/gitea', owner: 'root', group: 'git', mode: "{{ '0750' if app_ini_stat.stat.exists else '0770' }}" }
+
+    - name: Configure /etc/gitea/app.ini
+      ini_file:
+        path: /etc/gitea/app.ini
+        section: "{{ item.section }}"
+        option: "{{ item.option }}"
+        value: "{{ item.value }}"
+        owner: root
+        group: git
+        mode: "{{ '0640' if app_ini_stat.stat.exists else '0660' }}"
+      loop:
+        - { section: 'database', option: 'DB_TYPE', value: 'sqlite3' }
+        - { section: 'database', option: 'PATH', value: '{{ gitea_home }}/data/gitea.db' }
+        - { section: 'actions', option: 'ENABLED', value: 'true' }
+        - { section: 'security', option: 'INSTALL_LOCK', value: 'true' }
+      notify: restart gitea
+
+    - name: Create systemd unit for Gitea
+      copy:
+        dest: /etc/systemd/system/gitea.service
+        content: |
+          [Unit]
+          Description=Gitea (Git with a cup of tea)
+          After=syslog.target network.target
+
+          [Service]
+          RestartSec=2s
+          Type=simple
+          User=git
+          Group=git
+          WorkingDirectory={{ gitea_home }}
+          ExecStart={{ gitea_path }} web --config /etc/gitea/app.ini
+          Restart=always
+          Environment=USER=git HOME=/home/git GITEA_WORK_DIR={{ gitea_home }}
+
+          [Install]
+          WantedBy=multi-user.target
+        mode: "0644"
+      notify:
+        - reload systemd
+        - restart gitea
+
+    - name: Download Gitea binary
+      get_url:
+        url: "https://dl.gitea.com/gitea/{{ gitea_version }}/gitea-{{ gitea_version }}-linux-{{ arch }}"
+        dest: "{{ gitea_path }}"
+        mode: "0755"
+        checksum: "{{ gitea_checksum }}"
+      notify: restart gitea
+
+    - name: Start and enable Gitea systemd service
+      systemd_service:
+        name: gitea
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Wait for Gitea to listen on port 3000
+      wait_for:
+        port: 3000
+        delay: 5
+        timeout: 60
+
+    - name: Download Gitea Runner binary
+      get_url:
+        url: "https://dl.gitea.com/gitea-runner/{{ runner_version }}/gitea-runner-{{ runner_version }}-linux-{{ arch }}"
+        dest: "{{ runner_path }}"
+        mode: "0755"
+        checksum: "{{ runner_checksum }}"
+      notify: restart gitea-runner
+
+    - name: Create Gitea Runner directory
+      file:
+        path: "{{ runner_home }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Check if Gitea Runner is already registered
+      stat:
+        path: "{{ runner_home }}/.runner"
+      register: runner_reg
+
+    - name: Generate Gitea Runner token
+      command: >
+        sudo -u git env GITEA_WORK_DIR={{ gitea_home }} {{ gitea_path }}
+        --config /etc/gitea/app.ini actions generate-runner-token
+      register: runner_token_output
+      changed_when: false
+      when: not runner_reg.stat.exists
+
+    - name: Register Gitea Runner on the host OS
+      command: >
+        {{ runner_path }} register
+        --no-interactive
+        --instance http://127.0.0.1:3000
+        --token {{ runner_token_output.stdout | trim }}
+        --labels "debian-latest:host,local:host"
+      args:
+        chdir: "{{ runner_home }}"
+      when: not runner_reg.stat.exists
+
+    - name: Create systemd unit for Gitea Runner
+      copy:
+        dest: /etc/systemd/system/gitea-runner.service
+        content: |
+          [Unit]
+          Description=Gitea Actions runner
+          After=gitea.service
+
+          [Service]
+          ExecStart={{ runner_path }} daemon
+          WorkingDirectory={{ runner_home }}
+          Environment="HOME=/root"
+          Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+          Restart=always
+          RestartSec=5s
+
+          [Install]
+          WantedBy=multi-user.target
+        mode: "0644"
+      notify:
+        - reload systemd
+        - restart gitea-runner
+
+    - name: Start and enable Gitea Runner systemd service
+      systemd_service:
+        name: gitea-runner
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Lock down Gitea configuration permissions post-install
+      file:
+        path: "{{ item.path }}"
+        owner: root
+        group: git
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: '/etc/gitea', mode: '0750' }
+        - { path: '/etc/gitea/app.ini', mode: '0640' }
+
+  handlers:
+    - name: reload systemd
+      systemd_service:
+        daemon_reload: true
+
+    - name: restart gitea
+      systemd_service:
+        name: gitea
+        state: restarted
+
+    - name: restart gitea-runner
+      systemd_service:
+        name: gitea-runner
+        state: restarted
