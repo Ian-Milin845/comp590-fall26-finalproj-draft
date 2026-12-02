@@ -20,7 +20,7 @@ git remote rename origin upstream
 git remote add backup https://github.com/Ian-Milin845/LibreSprite-Backup-Shared.git
 
 # 4. Push both original, unaltered master and feature branch to the shared backup
-# (We will nevery push more commit changes to master in Ian-Milin845/LibreSprite-Backup-Shared.git 
+# (We will never push more commit changes to master in Ian-Milin845/LibreSprite-Backup-Shared.git 
 # That repo is only for sharing other branches)
 git push -u backup master
 git push -u backup fix/headless-tests
