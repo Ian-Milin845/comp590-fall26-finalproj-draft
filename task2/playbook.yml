@@ -3,7 +3,11 @@
   hosts: targets
   become: true
   vars:
-    arch: arm64
+    # Maps Ansible's CPU detection to Gitea naming (amd64 vs arm64)
+    gitea_arch: "{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}"
+    
+    # Maps Ansible's CPU detection to CMake naming (x86_64 vs aarch64)
+    cmake_arch: "{{ 'x86_64' if ansible_architecture == 'x86_64' else 'aarch64' }}"
 
     gitea_home: /var/lib/gitea
     gitea_path: /usr/local/bin/gitea
@@ -69,22 +73,22 @@
       failed_when: false
       changed_when: false
 
-    - name: Download Kitware CMake installer (aarch64)
+    - name: Download Kitware CMake installer (aarch64 or intel)
       get_url:
-        url: "https://github.com/Kitware/CMake/releases/download/v{{ cmake_version }}/cmake-{{ cmake_version }}-linux-aarch64.sh"
-        dest: "/tmp/cmake-{{ cmake_version }}-linux-aarch64.sh"
+        url: "https://github.com/Kitware/CMake/releases/download/v{{ cmake_version }}/cmake-{{ cmake_version }}-linux- {{ cmake_arch }}.sh"
+        dest: "/tmp/cmake-{{ cmake_version }}-linux-{{ cmake_arch }}.sh"
         mode: "0755"
       when: cmake_version not in (cmake_check.stdout | default(''))
 
     - name: Install Kitware CMake to /usr/local
       command: >
-        /tmp/cmake-{{ cmake_version }}-linux-aarch64.sh
+        /tmp/cmake-{{ cmake_version }}-linux-{{ cmake_arch }}.sh
         --skip-license --prefix=/usr/local --exclude-subdir
       when: cmake_version not in (cmake_check.stdout | default(''))
 
     - name: Remove Kitware CMake installer script
       file:
-        path: "/tmp/cmake-{{ cmake_version }}-linux-aarch64.sh"
+        path: "/tmp/cmake-{{ cmake_version }}-linux-{{ cmake_arch }}.sh"
         state: absent
 
     - name: Create shared ccache directory for host runner
@@ -164,11 +168,13 @@
         - restart gitea
 
     - name: Download Gitea binary
+      vars:
+        gitea_url: "https://dl.gitea.com/gitea/{{ gitea_version }}/gitea-{{ gitea_version }}-linux-{{ gitea_arch }}"
       get_url:
-        url: "https://dl.gitea.com/gitea/{{ gitea_version }}/gitea-{{ gitea_version }}-linux-{{ arch }}"
+        url: "{{ gitea_url }}"
         dest: "{{ gitea_path }}"
         mode: "0755"
-        checksum: "{{ gitea_checksum }}"
+        checksum: "sha256:{{ gitea_url }}.sha256"
       notify: restart gitea
 
     - name: Start and enable Gitea systemd service
@@ -185,11 +191,13 @@
         timeout: 60
 
     - name: Download Gitea Runner binary
+      vars: 
+        runner_url: "https://dl.gitea.com/gitea-runner/{{ runner_version }}/gitea-runner-{{ runner_version }}-linux-{{ gitea_arch }}"
       get_url:
-        url: "https://dl.gitea.com/gitea-runner/{{ runner_version }}/gitea-runner-{{ runner_version }}-linux-{{ arch }}"
+        url: "{{ runner_url }}"
         dest: "{{ runner_path }}"
         mode: "0755"
-        checksum: "{{ runner_checksum }}"
+        checksum: "sha256:{{ runner_url }}.sha256"
       notify: restart gitea-runner
 
     - name: Create Gitea Runner directory
