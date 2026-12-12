@@ -1,0 +1,6 @@
+build/
+cmake-build-*/
+.cache/
+*.tar.gz
+*.deb
+**/.git/

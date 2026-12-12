@@ -1,0 +1,61 @@
+name: LibreSprite CI
+
+on:
+  push:
+    branches: [ "master", "fix/**", "feat/**", "ci/**" ]
+  pull_request:
+    branches: [ "master" ]
+
+jobs:
+  build-and-test:
+    runs-on: debian-latest
+    env:
+      CCACHE_DIR: /var/cache/libresprite-ccache
+      CCACHE_MAXSIZE: 4G
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "1"
+      CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify toolchain
+        run: |
+          uname -m
+          which cmake && cmake --version | head -n 1
+          g++ --version | head -n 1
+          ninja --version
+          ccache -z
+          ccache -p | grep -E '(cache_dir|base_dir|hash_dir|sloppiness)'
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -G Ninja \
+            -DENABLE_TESTS=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+
+      - name: Build LibreSprite and unit tests
+        run: ninja -C build
+
+      - name: Run headless unit tests
+        run: |
+          set -o pipefail
+          DISPLAY="" ctest --test-dir build --no-tests=error --output-on-failure | tee ctest-output.txt
+
+      - name: Verify unit tests executed and passed
+        run: grep -qE '100% tests passed(, 0 tests failed)? out of [1-9][0-9]*' ctest-output.txt
+
+      - name: Verify headless CLI and batch PNG export
+        run: |
+          SDL_VIDEODRIVER=dummy ./build/bin/libresprite --version
+          ./build/bin/libresprite --batch data/skins/default/sheet.png --save-as /tmp/smoke.png
+          test -s /tmp/smoke.png
+          rm -f /tmp/smoke.png
+
+      - name: Report ccache stats
+        if: always()
+        run: ccache -s

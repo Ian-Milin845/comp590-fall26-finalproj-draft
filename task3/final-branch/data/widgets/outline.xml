@@ -1,0 +1,13 @@
+<!-- LibreSprite -->
+<!-- Copyright (C) 2026 LibreSprite contributors -->
+<gui>
+  <grid columns="2" id="controls">
+    <label text="Color:" />
+    <colorpicker id="color" cell_align="horizontal" />
+    <label text="Place:" />
+    <combobox id="place" cell_align="horizontal" />
+    <label text="Matrix:" />
+    <combobox id="matrix" cell_align="horizontal" />
+  </grid>
+</gui>
+
